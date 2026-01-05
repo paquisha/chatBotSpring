@@ -27,4 +27,7 @@ public class Materia {
 
     @OneToMany(mappedBy = "materia")
     private List<Tutor> tutores = new ArrayList<>();
+
+    @OneToMany(mappedBy = "materia", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Actividad> actividades = new ArrayList<>();
 }

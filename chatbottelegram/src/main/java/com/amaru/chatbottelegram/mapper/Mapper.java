@@ -3,6 +3,8 @@ package com.amaru.chatbottelegram.mapper;
 import com.amaru.chatbottelegram.dto.*;
 import com.amaru.chatbottelegram.model.*;
 
+import java.util.List;
+
 public class Mapper {
     public static EstudianteDTO toDTO(Estudiante estudiante) {
         if (estudiante == null) return null;
@@ -56,6 +58,35 @@ public class Mapper {
                 .materia(toDTO(tutoria.getMateria()))
                 .horario(toDTO(tutoria.getHorario()))
                 .fechaCreacion(tutoria.getFechaCreacion())
+                .build();
+    }
+
+    public static RecursoDTO toDTO(Recurso recurso) {
+        if (recurso == null) return null;
+
+        return RecursoDTO.builder()
+                .id(recurso.getId())
+                .urlGoogleDrive(recurso.getUrlGoogleDrive())
+                .nombre(recurso.getNombre())
+                .build();
+    }
+
+    public static ActividadDTO toDTO(Actividad actividad) {
+        if (actividad == null) return null;
+
+        List<RecursoDTO> recursosDTO = null;
+        if (actividad.getRecursos() != null) {
+            recursosDTO = actividad.getRecursos().stream()
+                    .map(Mapper::toDTO)
+                    .toList();
+        }
+
+        return ActividadDTO.builder()
+                .id(actividad.getId())
+                .nombre(actividad.getNombre())
+                .descripcion(actividad.getDescripcion())
+                .materia(toDTO(actividad.getMateria()))
+                .recursos(recursosDTO)
                 .build();
     }
 }

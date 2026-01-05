@@ -38,6 +38,8 @@ El **Sistema de Gestión de Tutorías** es una aplicación web desarrollada en S
 - Gestionar estudiantes, tutores, materias y cursos
 - Asignar horarios de tutoría disponibles
 - Crear y gestionar tutorías entre estudiantes y tutores
+- Gestionar actividades académicas por materia
+- Asociar recursos (enlaces a Google Drive) a las actividades
 - Proporcionar acceso mediante API REST y Bot de Telegram
 - Mantener un registro de todas las tutorías realizadas
 
@@ -128,37 +130,47 @@ chatbottelegram/
 │   │   │       ├── config/                 # Configuraciones
 │   │   │       │   └── OpenApiConfig.java
 │   │   │       ├── controller/            # Controladores REST
+│   │   │       │   ├── ActividadController.java
 │   │   │       │   ├── EstudianteController.java
 │   │   │       │   ├── HorarioController.java
 │   │   │       │   ├── MateriaController.java
 │   │   │       │   └── TutoriaController.java
 │   │   │       ├── dto/                   # Data Transfer Objects
+│   │   │       │   ├── ActividadDTO.java
+│   │   │       │   ├── CrearActividadDTO.java
+│   │   │       │   ├── CrearRecursoDTO.java
 │   │   │       │   ├── CrearTutoriaDTO.java
 │   │   │       │   ├── EstudianteDTO.java
 │   │   │       │   ├── HorarioCompletoDTO.java
 │   │   │       │   ├── HorarioDisponibleDTO.java
 │   │   │       │   ├── MateriaDTO.java
+│   │   │       │   ├── RecursoDTO.java
 │   │   │       │   └── TutoriaDTO.java
 │   │   │       ├── exception/              # Excepciones personalizadas
 │   │   │       │   └── NotFoundException.java
 │   │   │       ├── mapper/                 # Mappers
 │   │   │       │   └── Mapper.java
 │   │   │       ├── model/                  # Entidades JPA
+│   │   │       │   ├── Actividad.java
 │   │   │       │   ├── Curso.java
 │   │   │       │   ├── CursoMateria.java
 │   │   │       │   ├── Estudiante.java
 │   │   │       │   ├── Horario.java
 │   │   │       │   ├── Materia.java
+│   │   │       │   ├── Recurso.java
 │   │   │       │   ├── Tutor.java
 │   │   │       │   └── Tutoria.java
 │   │   │       ├── repository/            # Repositorios JPA
+│   │   │       │   ├── ActividadRepository.java
 │   │   │       │   ├── CursoRepository.java
 │   │   │       │   ├── EstudianteRepository.java
 │   │   │       │   ├── HorarioRepository.java
 │   │   │       │   ├── MateriaRepository.java
+│   │   │       │   ├── RecursoRepository.java
 │   │   │       │   ├── TutorRepository.java
 │   │   │       │   └── TutoriaRepository.java
 │   │   │       ├── service/               # Servicios de negocio
+│   │   │       │   ├── ActividadService.java
 │   │   │       │   ├── EstudianteService.java
 │   │   │       │   ├── HorarioService.java
 │   │   │       │   ├── MateriaService.java
@@ -204,6 +216,20 @@ chatbottelegram/
               ┌──────────┐
               │ Horario  │
               └──────────┘
+
+              ┌──────────┐
+              │ Materia  │
+              └──────────┘
+                    │
+                    ▼
+              ┌──────────┐
+              │Actividad │
+              └──────────┘
+                    │
+                    ▼
+              ┌──────────┐
+              │ Recurso  │
+              └──────────┘
 ```
 
 ### Entidades y Relaciones
@@ -225,6 +251,7 @@ chatbottelegram/
 - **Relaciones**:
   - `OneToMany` con `CursoMateria`
   - `OneToMany` con `Tutor`
+  - `OneToMany` con `Actividad` (Cascade: ALL, OrphanRemoval: true)
 
 #### 3. CursoMateria
 - **Descripción**: Tabla intermedia que relaciona cursos con materias
@@ -285,6 +312,27 @@ chatbottelegram/
   - `ManyToOne` con `Materia`
   - `ManyToOne` con `Horario`
 
+#### 8. Actividad
+- **Descripción**: Representa una actividad académica asociada a una materia
+- **Atributos**:
+  - `id` (Long, PK, Auto-incremental)
+  - `nombre` (String, NotNull)
+  - `descripcion` (String, MaxLength: 1000)
+  - `materiaId` (FK → Materia)
+- **Relaciones**:
+  - `ManyToOne` con `Materia`
+  - `OneToMany` con `Recurso` (Cascade: ALL, OrphanRemoval: true)
+
+#### 9. Recurso
+- **Descripción**: Representa un recurso asociado a una actividad (por ejemplo, enlaces a Google Drive)
+- **Atributos**:
+  - `id` (Long, PK, Auto-incremental)
+  - `urlGoogleDrive` (String, NotNull, MaxLength: 500)
+  - `nombre` (String, MaxLength: 200)
+  - `actividadId` (FK → Actividad)
+- **Relaciones**:
+  - `ManyToOne` con `Actividad`
+
 ### Reglas de Negocio
 
 1. **Creación de Tutoría**:
@@ -297,6 +345,11 @@ chatbottelegram/
    - La cédula del estudiante debe ser única
    - La cédula debe tener máximo 10 caracteres
    - No se puede crear una tutoría en un horario ya ocupado
+
+3. **Gestión de Actividades**:
+   - Cada actividad debe estar asociada a una materia existente
+   - Al eliminar una actividad, se eliminan automáticamente sus recursos asociados
+   - Los recursos deben contener una URL válida de Google Drive
 
 ---
 
@@ -459,6 +512,150 @@ Crea una nueva tutoría.
 
 ---
 
+#### 5. Actividades
+
+##### GET /api/actividades/materia/{materiaId}
+Obtiene todas las actividades asociadas a una materia específica.
+
+**Parámetros:**
+- `materiaId` (Path Variable, Long, Requerido): ID de la materia
+
+**Respuesta Exitosa (200 OK):**
+```json
+[
+  {
+    "id": 1,
+    "nombre": "Tarea de Álgebra",
+    "descripcion": "Resolver ejercicios de ecuaciones lineales",
+    "materia": {
+      "id": 1,
+      "nombre": "Matemáticas I"
+    },
+    "recursos": [
+      {
+        "id": 1,
+        "nombre": "Guía de ejercicios",
+        "urlGoogleDrive": "https://drive.google.com/file/d/..."
+      },
+      {
+        "id": 2,
+        "nombre": "Solucionario",
+        "urlGoogleDrive": "https://drive.google.com/file/d/..."
+      }
+    ]
+  }
+]
+```
+
+##### GET /api/actividades/{id}
+Obtiene una actividad específica por su ID.
+
+**Parámetros:**
+- `id` (Path Variable, Long, Requerido): ID de la actividad
+
+**Respuesta Exitosa (200 OK):**
+```json
+{
+  "id": 1,
+  "nombre": "Tarea de Álgebra",
+  "descripcion": "Resolver ejercicios de ecuaciones lineales",
+  "materia": {
+    "id": 1,
+    "nombre": "Matemáticas I"
+  },
+  "recursos": [
+    {
+      "id": 1,
+      "nombre": "Guía de ejercicios",
+      "urlGoogleDrive": "https://drive.google.com/file/d/..."
+    }
+  ]
+}
+```
+
+**Respuesta de Error (404 Not Found):**
+```json
+{
+  "message": "Actividad no encontrada"
+}
+```
+
+##### POST /api/actividades
+Crea una nueva actividad con sus recursos asociados.
+
+**Body (JSON):**
+```json
+{
+  "nombre": "Tarea de Álgebra",
+  "descripcion": "Resolver ejercicios de ecuaciones lineales",
+  "materiaId": 1,
+  "recursos": [
+    {
+      "nombre": "Guía de ejercicios",
+      "urlGoogleDrive": "https://drive.google.com/file/d/..."
+    },
+    {
+      "nombre": "Solucionario",
+      "urlGoogleDrive": "https://drive.google.com/file/d/..."
+    }
+  ]
+}
+```
+
+**Validaciones:**
+- `nombre`: Requerido
+- `materiaId`: Requerido, debe existir en la base de datos
+- `recursos`: Opcional, array de recursos
+  - `urlGoogleDrive`: Requerido si se envía un recurso
+  - `nombre`: Opcional
+
+**Respuesta Exitosa (201 Created):**
+```json
+{
+  "id": 1,
+  "nombre": "Tarea de Álgebra",
+  "descripcion": "Resolver ejercicios de ecuaciones lineales",
+  "materia": {
+    "id": 1,
+    "nombre": "Matemáticas I"
+  },
+  "recursos": [
+    {
+      "id": 1,
+      "nombre": "Guía de ejercicios",
+      "urlGoogleDrive": "https://drive.google.com/file/d/..."
+    },
+    {
+      "id": 2,
+      "nombre": "Solucionario",
+      "urlGoogleDrive": "https://drive.google.com/file/d/..."
+    }
+  ]
+}
+```
+
+**Respuestas de Error:**
+- **400 Bad Request**: Validación fallida
+- **404 Not Found**: Materia no encontrada
+
+##### DELETE /api/actividades/{id}
+Elimina una actividad y todos sus recursos asociados.
+
+**Parámetros:**
+- `id` (Path Variable, Long, Requerido): ID de la actividad
+
+**Respuesta Exitosa (204 No Content):**
+Sin contenido en el cuerpo de la respuesta.
+
+**Respuesta de Error (404 Not Found):**
+```json
+{
+  "message": "Actividad no encontrada"
+}
+```
+
+---
+
 ### Documentación Swagger
 
 La documentación interactiva de la API está disponible en:
@@ -508,6 +705,9 @@ Bot: 📖 Comandos disponibles:
      /horario [materiaId] - Listar horarios disponibles por materia
      /horariosmateria [materiaId] - Listar horarios completos por materia
      /creartutoria [cédula] [materiaId] [horarioId] - Crear una tutoría
+     /actividades [materiaId] - Listar actividades de una materia
+     /actividad [actividadId] - Ver actividad específica con recursos
+     /menuactividades [materiaId] - Menú completo de actividades y recursos
 ```
 
 ---
@@ -608,6 +808,124 @@ Bot: ✅ Tutoría creada exitosamente!
 - ❌ Horario no disponible
 - ❌ El tutor no imparte la materia solicitada
 - ❌ Los IDs deben ser números
+
+---
+
+#### /actividades [materiaId]
+Lista todas las actividades asociadas a una materia específica.
+
+**Parámetros:**
+- `materiaId` (Long, Requerido): ID de la materia
+
+**Ejemplo:**
+```
+Usuario: /actividades 1
+Bot: 📝 Actividades de la Materia:
+
+     📚 Materia: Matemáticas I
+
+     ━━━━━━━━━━━━━━━━━━━━
+     🆔 ID: 1
+     📝 Nombre: Tarea de Álgebra
+     📄 Descripción: Resolver ejercicios de ecuaciones lineales
+     📎 Recursos: 2
+
+     ━━━━━━━━━━━━━━━━━━━━
+     🆔 ID: 2
+     📝 Nombre: Examen Parcial
+     📄 Descripción: Evaluación del primer parcial
+     📎 Recursos: 1
+
+     💡 Usa /actividad [id] para ver los recursos de una actividad específica.
+     💡 Ejemplo: /actividad 1
+```
+
+**Errores Posibles:**
+- ❌ Materia no encontrada
+- ❌ El ID debe ser un número
+- ❌ No se encontraron actividades para esta materia
+
+---
+
+#### /actividad [actividadId]
+Muestra los detalles completos de una actividad específica, incluyendo todos sus recursos con enlaces a Google Drive.
+
+**Parámetros:**
+- `actividadId` (Long, Requerido): ID de la actividad
+
+**Ejemplo:**
+```
+Usuario: /actividad 1
+Bot: 📝 Detalles de la Actividad
+
+     🆔 ID: 1
+     📝 Nombre: Tarea de Álgebra
+     📄 Descripción: Resolver ejercicios de ecuaciones lineales
+     📚 Materia: Matemáticas I
+
+     📎 Recursos Disponibles:
+
+     ━━━━━━━━━━━━━━━━━━━━
+     📌 Recurso 1
+     📄 Nombre: Guía de ejercicios
+     🔗 Enlace Google Drive:
+     https://drive.google.com/file/d/1a2b3c4d5e6f7g8h9i0j
+
+     ━━━━━━━━━━━━━━━━━━━━
+     📌 Recurso 2
+     📄 Nombre: Solucionario
+     🔗 Enlace Google Drive:
+     https://drive.google.com/file/d/9z8y7x6w5v4u3t2s1r0q
+```
+
+**Errores Posibles:**
+- ❌ Actividad no encontrada
+- ❌ El ID debe ser un número
+
+---
+
+#### /menuactividades [materiaId]
+Muestra un menú completo y formateado con todas las actividades de una materia y todos sus recursos asociados.
+
+**Parámetros:**
+- `materiaId` (Long, Requerido): ID de la materia
+
+**Ejemplo:**
+```
+Usuario: /menuactividades 1
+Bot: 📚 MATERIA: MATEMÁTICAS I
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+     📝 ACTIVIDAD 1
+     🆔 ID: 1
+     📌 Nombre: Tarea de Álgebra
+     📄 Descripción: Resolver ejercicios de ecuaciones lineales
+
+        📎 RECURSOS (2):
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        📌 Guía de ejercicios
+        🔗 https://drive.google.com/file/d/1a2b3c4d5e6f7g8h9i0j
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        📌 Solucionario
+        🔗 https://drive.google.com/file/d/9z8y7x6w5v4u3t2s1r0q
+
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+     📝 ACTIVIDAD 2
+     🆔 ID: 2
+     📌 Nombre: Examen Parcial
+     📄 Descripción: Evaluación del primer parcial
+
+        📎 RECURSOS (1):
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        📌 Examen resuelto
+        🔗 https://drive.google.com/file/d/5k4j3h2g1f0e9d8c7b6a
+```
+
+**Errores Posibles:**
+- ❌ Materia no encontrada
+- ❌ El ID debe ser un número
+- ❌ No se encontraron actividades para esta materia
 
 ---
 
@@ -760,6 +1078,24 @@ curl -X POST http://localhost:8080/api/tutorias \
     "materiaId": 1,
     "horarioId": 1
   }'
+
+# Obtener actividades por materia
+curl http://localhost:8080/api/actividades/materia/1
+
+# Crear actividad con recursos
+curl -X POST http://localhost:8080/api/actividades \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Tarea de Álgebra",
+    "descripcion": "Resolver ejercicios de ecuaciones",
+    "materiaId": 1,
+    "recursos": [
+      {
+        "nombre": "Guía de ejercicios",
+        "urlGoogleDrive": "https://drive.google.com/file/d/..."
+      }
+    ]
+  }'
 ```
 
 #### Desde Bot de Telegram
@@ -802,6 +1138,7 @@ logging.level.org.springframework.web=INFO
 
 ## Mejoras Futuras
 
+- [x] Sistema de actividades y recursos por materia
 - [ ] Autenticación y autorización (JWT)
 - [ ] Notificaciones automáticas
 - [ ] Dashboard administrativo
@@ -810,6 +1147,8 @@ logging.level.org.springframework.web=INFO
 - [ ] Soporte para múltiples idiomas
 - [ ] Historial de tutorías
 - [ ] Sistema de calificaciones
+- [ ] Validación de URLs de Google Drive
+- [ ] Sistema de categorías para recursos
 
 ---
 
