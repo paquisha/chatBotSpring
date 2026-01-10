@@ -2,8 +2,11 @@ package com.amaru.chatbottelegram.service;
 
 import com.amaru.chatbottelegram.dto.HorarioCompletoDTO;
 import com.amaru.chatbottelegram.dto.HorarioDisponibleDTO;
+import com.amaru.chatbottelegram.exception.NotFoundException;
 import com.amaru.chatbottelegram.model.Horario;
+import com.amaru.chatbottelegram.model.Materia;
 import com.amaru.chatbottelegram.model.Tutor;
+import com.amaru.chatbottelegram.repository.MateriaRepository;
 import com.amaru.chatbottelegram.repository.TutorRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,9 @@ public class HorarioService implements IHorarioService {
 
     @Autowired
     private TutorRepository tutorRepository;
+
+    @Autowired
+    private MateriaRepository materiaRepository;
 
     @Override
     public List<HorarioDisponibleDTO> getHorariosPorTutor(Long materiaId) {
@@ -50,5 +56,32 @@ public class HorarioService implements IHorarioService {
                                 .materiaNombre(tutor.getMateria().getNombre())
                                 .build()))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<HorarioDisponibleDTO> getHorariosPorNombreMateria(String nombreMateria) {
+        Materia materia = buscarMateriaPorNombre(nombreMateria);
+        return getHorariosPorTutor(materia.getId());
+    }
+
+    @Override
+    public List<HorarioCompletoDTO> getHorariosCompletosPorNombreMateria(String nombreMateria) {
+        Materia materia = buscarMateriaPorNombre(nombreMateria);
+        return getHorariosCompletosPorMateria(materia.getId());
+    }
+
+    private Materia buscarMateriaPorNombre(String nombreMateria) {
+        Materia materia = materiaRepository.findByNombreIgnoreCase(nombreMateria)
+                .orElse(null);
+        
+        if (materia == null) {
+            List<Materia> materias = materiaRepository.findByNombreContainingIgnoreCase(nombreMateria);
+            if (materias.isEmpty()) {
+                throw new NotFoundException("Materia no encontrada: " + nombreMateria);
+            }
+            materia = materias.get(0);
+        }
+        
+        return materia;
     }
 }

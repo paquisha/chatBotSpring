@@ -35,6 +35,27 @@ public class ActividadService implements IActividadService {
     }
 
     @Override
+    public List<ActividadDTO> getActividadesPorNombreMateria(String nombreMateria) {
+        // Primero buscar la materia por nombre (exacta o parcial)
+        Materia materia = materiaRepository.findByNombreIgnoreCase(nombreMateria)
+                .orElse(null);
+        
+        if (materia == null) {
+            // Si no encuentra exacta, buscar coincidencia parcial
+            List<Materia> materias = materiaRepository.findByNombreContainingIgnoreCase(nombreMateria);
+            if (materias.isEmpty()) {
+                throw new NotFoundException("Materia no encontrada: " + nombreMateria);
+            }
+            materia = materias.get(0);
+        }
+        
+        List<Actividad> actividades = actividadRepository.findByMateriaId(materia.getId());
+        return actividades.stream()
+                .map(Mapper::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public ActividadDTO getActividadPorId(Long id) {
         Actividad actividad = actividadRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Actividad no encontrada"));

@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface IMateriaService {
     List<MateriaDTO> getMateriasPorCedula(String cedula);
+    MateriaDTO buscarMateriaPorNombre(String nombre);
+    List<MateriaDTO> buscarMateriasPorNombre(String nombre);
 }

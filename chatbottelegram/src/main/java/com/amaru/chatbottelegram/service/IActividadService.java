@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface IActividadService {
     List<ActividadDTO> getActividadesPorMateria(Long materiaId);
+    List<ActividadDTO> getActividadesPorNombreMateria(String nombreMateria);
     ActividadDTO getActividadPorId(Long id);
     ActividadDTO crearActividad(CrearActividadDTO crearActividadDTO);
     void eliminarActividad(Long id);

@@ -1,0 +1,28 @@
+# ============================================
+# ARCHIVO DE EJEMPLO - application-local.properties
+# ============================================
+# 
+# INSTRUCCIONES:
+# 1. Copia este archivo como application-local.properties
+# 2. Completa los valores con tus credenciales reales
+# 3. NUNCA commitees application-local.properties al repositorio
+# 4. Este archivo es para desarrollo local
+#
+# ============================================
+
+# Base de Datos PostgreSQL
+spring.datasource.url=jdbc:postgresql://localhost:5432/tutoriasdb
+spring.datasource.username=postgres
+spring.datasource.password=tu_password_seguro_aqui
+
+# Telegram Bot
+telegram.bot.token=tu_token_de_telegram_aqui
+telegram.bot.username=tu_bot_username_aqui
+
+# JWT Security
+jwt.secret=tu_secret_key_muy_larga_y_segura_minimo_256_bits_o_mas_larga
+jwt.expiration=86400000
+
+# Swagger (solo para desarrollo)
+SWAGGER_ENABLED=true
+

@@ -9,7 +9,10 @@ import com.amaru.chatbottelegram.service.IMateriaService;
 import com.amaru.chatbottelegram.service.ITutoriaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -30,45 +33,76 @@ public class BotCommandHandler {
     @Autowired
     private IActividadService actividadService;
 
-    public String handleCommand(String messageText, Long chatId, String userName) {
+    public BotResponse handleCommand(String messageText, Long chatId, String userName) {
         String command = messageText.split(" ")[0].toLowerCase();
+
+        // Verificar si hay un estado de tutoría activo y el mensaje no es un comando
+        if (ConversationState.hasTutoriaState(chatId) && !messageText.startsWith("/")) {
+            return handleTutoriaFlow(messageText, chatId);
+        }
 
         switch (command) {
             case "/start":
-                return getWelcomeMessage(userName);
+                return new BotResponse(getWelcomeMessage(userName));
             
             case "/help":
             case "/ayuda":
-                return getHelpMessage();
+                return new BotResponse(getHelpMessage());
             
             case "/estudiante":
-                return handleEstudianteCommand(messageText);
+                return new BotResponse(handleEstudianteCommand(messageText));
             
             case "/materias":
-                return handleMateriasCommand(messageText);
+                return new BotResponse(handleMateriasCommand(messageText));
 
             case "/horario":
-                return handleHorariosPorTutorCommand(messageText);
+                return new BotResponse(handleHorariosPorTutorCommand(messageText));
             
             case "/horariosmateria":
             case "/horarios":
-                return handleHorariosPorMateriaCommand(messageText);
+                return new BotResponse(handleHorariosPorMateriaCommand(messageText));
             
             case "/creartutoria":
-                return handleCrearTutoriaCommand(messageText);
+                return handleCrearTutoriaCommand(chatId);
             
             case "/actividades":
-                return handleActividadesCommand(messageText);
+                return new BotResponse(handleActividadesCommand(messageText));
             
             case "/actividad":
-                return handleActividadCommand(messageText);
+                return new BotResponse(handleActividadCommand(messageText));
             
             case "/menuactividades":
-                return handleMenuActividadesCommand(messageText);
+                return new BotResponse(handleMenuActividadesCommand(messageText));
+            
+            case "/cancelar":
+            case "/cancel":
+                ConversationState.clearTutoriaState(chatId);
+                return new BotResponse("❌ Proceso de creación de tutoría cancelado.");
             
             default:
-                return "❓ Comando no reconocido. Usa /help para ver los comandos disponibles.";
+                return new BotResponse("❓ Comando no reconocido. Usa /help para ver los comandos disponibles.");
         }
+    }
+
+    public BotResponse handleCallback(String callbackData, Long chatId, String userName) {
+        if (callbackData.startsWith("materia_")) {
+            // Selección de materia
+            Long materiaId = Long.parseLong(callbackData.substring(8));
+            return handleMateriaSelected(materiaId, chatId);
+        } else if (callbackData.startsWith("horario_")) {
+            // Selección de horario
+            Long horarioId = Long.parseLong(callbackData.substring(8));
+            return handleHorarioSelected(horarioId, chatId);
+        } else if (callbackData.equals("confirmar_tutoria")) {
+            // Confirmar creación de tutoría
+            return handleConfirmarTutoria(chatId);
+        } else if (callbackData.equals("cancelar_tutoria")) {
+            // Cancelar creación de tutoría
+            ConversationState.clearTutoriaState(chatId);
+            return new BotResponse("❌ Proceso de creación de tutoría cancelado.");
+        }
+        
+        return null;
     }
 
     private String getWelcomeMessage(String userName) {
@@ -83,16 +117,22 @@ public class BotCommandHandler {
                "/help - Mostrar esta ayuda\n" +
                "/estudiante [cédula] - Obtener información de un estudiante\n" +
                "/materias [cédula] - Listar materias de un estudiante\n" +
-               "/horario [materiaId] - Listar horarios disponibles por materia\n" +
-               "/horariosmateria [materiaId] - Listar horarios completos por materia\n" +
-               "/creartutoria [cédula] [materiaId] [horarioId] - Crear una tutoría\n" +
-               "/actividades [materiaId] - Listar actividades de una materia\n" +
+               //"/horario [nombre materia] - Listar horarios disponibles por materia\n" +
+               //"/horariosmateria [nombre materia] - Listar horarios completos por materia\n" +
+               "/creartutoria - Crear una tutoría (flujo interactivo con botones)\n" +
+               "/actividades [nombre materia] - Listar actividades de una materia\n" +
                "/actividad [actividadId] - Ver actividad específica con recursos\n" +
-               "/menuactividades [materiaId] - Menú completo de actividades y recursos\n\n" +
+               "/menuactividades [nombre materia] - Menú completo de actividades y recursos\n" +
+               "/cancelar - Cancelar proceso de creación de tutoría\n\n" +
+               "💡 <b>Flujo de creación de tutoría:</b>\n" +
+               "1. Escribe /creartutoria\n" +
+               "2. Ingresa tu cédula\n" +
+               "3. Selecciona una materia (botones)\n" +
+               "4. Selecciona un horario (botones)\n" +
+               "5. Confirma la creación\n\n" +
                "💡 <i>Ejemplo: /estudiante 1234567890</i>\n" +
-               "💡 <i>Ejemplo: /horariosmateria 3</i>\n" +
-               "💡 <i>Ejemplo: /actividades 1</i>\n" +
-               "💡 <i>Ejemplo: /menuactividades 1</i>";
+               "💡 <i>Ejemplo: /horariosmateria Programación</i>\n" +
+               "💡 <i>Ejemplo: /actividades Matemáticas</i>";
     }
 
     private String handleEstudianteCommand(String messageText) {
@@ -151,56 +191,231 @@ public class BotCommandHandler {
         }
     }
 
-    private String handleCrearTutoriaCommand(String messageText) {
-        try {
-            String[] parts = messageText.split(" ");
-            if (parts.length < 4) {
-                return "❌ Por favor, proporciona todos los parámetros.\n" +
-                       "💡 Ejemplo: /creartutoria [cédula] [materiaId] [horarioId]\n" +
-                       "💡 Ejemplo: /creartutoria 1234567890 1 1";
+    private BotResponse handleCrearTutoriaCommand(Long chatId) {
+        // Iniciar el flujo interactivo
+        TutoriaState state = new TutoriaState();
+        ConversationState.setTutoriaState(chatId, state);
+        
+        return new BotResponse("📝 <b>Crear Nueva Tutoría</b>\n\n" +
+                              "👤 Por favor, ingresa tu <b>cédula</b>:\n\n" +
+                              "💡 Ejemplo: 1234567890\n\n" +
+                              "❌ Escribe /cancelar para cancelar el proceso.");
+    }
+
+    private BotResponse handleTutoriaFlow(String messageText, Long chatId) {
+        TutoriaState state = ConversationState.getTutoriaState(chatId);
+        
+        if (state.getCedula() == null) {
+            // Paso 1: Guardar cédula y mostrar materias
+            String cedula = messageText.trim();
+            try {
+                // Validar que el estudiante existe
+                EstudianteDTO estudiante = estudianteService.findByCedula(cedula);
+                state.setCedula(cedula);
+                
+                // Obtener materias del estudiante
+                List<MateriaDTO> materias = materiaService.getMateriasPorCedula(cedula);
+                
+                if (materias.isEmpty()) {
+                    ConversationState.clearTutoriaState(chatId);
+                    return new BotResponse("❌ No se encontraron materias para este estudiante.");
+                }
+                
+                // Crear botones para las materias
+                InlineKeyboardMarkup keyboard = createMateriasKeyboard(materias);
+                
+                StringBuilder response = new StringBuilder("👤 <b>Estudiante:</b> " + estudiante.getNombre() + "\n\n");
+                response.append("📚 <b>Selecciona una materia:</b>\n\n");
+                
+                return new BotResponse(response.toString(), keyboard);
+                
+            } catch (NotFoundException e) {
+                ConversationState.clearTutoriaState(chatId);
+                return new BotResponse("❌ Estudiante no encontrado. Por favor, verifica tu cédula.");
+            } catch (Exception e) {
+                ConversationState.clearTutoriaState(chatId);
+                return new BotResponse("❌ Error al buscar el estudiante: " + e.getMessage());
             }
+        }
+        
+        return new BotResponse("⚠️ Por favor, selecciona una opción usando los botones.");
+    }
 
-            String cedula = parts[1];
-            Long materiaId = Long.parseLong(parts[2]);
-            Long horarioId = Long.parseLong(parts[3]);
-
-            CrearTutoriaDTO crearTutoriaDTO = CrearTutoriaDTO.builder()
-                    .cedula(cedula)
-                    .materiaId(materiaId)
-                    .horarioId(horarioId)
-                    .build();
-
-            TutoriaDTO tutoria = tutoriaService.crearTutoria(crearTutoriaDTO);
-
-            return "✅ <b>Tutoría creada exitosamente!</b>\n\n" +
-                   "🆔 <b>ID Tutoría:</b> " + tutoria.getId() + "\n" +
-                   "👤 <b>Estudiante:</b> " + tutoria.getEstudiante().getNombre() + "\n" +
-                   "👨‍🏫 <b>Tutor:</b> " + tutoria.getTutor().getNombre() + "\n" +
-                   "📚 <b>Materia:</b> " + tutoria.getMateria().getNombre() + "\n" +
-                   "📅 <b>Fecha Creación:</b> " + tutoria.getFechaCreacion() + "\n";
-
-        } catch (NumberFormatException e) {
-            return "❌ Los IDs de materia y horario deben ser números.\n" +
-                   "💡 Ejemplo: /creartutoria 1234567890 1 1";
-        } catch (NotFoundException e) {
-            return "❌ " + e.getMessage();
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return "❌ " + e.getMessage();
+    private BotResponse handleMateriaSelected(Long materiaId, Long chatId) {
+        TutoriaState state = ConversationState.getTutoriaState(chatId);
+        
+        try {
+            // Buscar la materia por ID en las materias del estudiante
+            List<MateriaDTO> todasMaterias = materiaService.getMateriasPorCedula(state.getCedula());
+            MateriaDTO materiaSeleccionada = todasMaterias.stream()
+                    .filter(m -> m.getId().equals(materiaId))
+                    .findFirst()
+                    .orElseThrow(() -> new NotFoundException("Materia no encontrada"));
+            
+            state.setMateriaId(materiaId);
+            state.setMateriaNombre(materiaSeleccionada.getNombre());
+            
+            // Obtener horarios disponibles para esta materia
+            List<HorarioDisponibleDTO> horarios = horarioService.getHorariosPorTutor(materiaId);
+            
+            if (horarios.isEmpty()) {
+                ConversationState.clearTutoriaState(chatId);
+                return new BotResponse("❌ No hay horarios disponibles para la materia: " + materiaSeleccionada.getNombre());
+            }
+            
+            // Crear botones para los horarios
+            InlineKeyboardMarkup keyboard = createHorariosKeyboard(horarios);
+            
+            StringBuilder response = new StringBuilder("📚 <b>Materia seleccionada:</b> " + materiaSeleccionada.getNombre() + "\n\n");
+            response.append("📅 <b>Selecciona un horario disponible:</b>\n\n");
+            
+            return new BotResponse(response.toString(), keyboard);
+            
         } catch (Exception e) {
-            return "❌ Error al crear la tutoría: " + e.getMessage();
+            ConversationState.clearTutoriaState(chatId);
+            return new BotResponse("❌ Error al obtener los horarios: " + e.getMessage());
         }
     }
 
+    private BotResponse handleHorarioSelected(Long horarioId, Long chatId) {
+        TutoriaState state = ConversationState.getTutoriaState(chatId);
+        
+        try {
+            // Obtener información del horario
+            List<HorarioDisponibleDTO> horarios = horarioService.getHorariosPorTutor(state.getMateriaId());
+            HorarioDisponibleDTO horarioSeleccionado = horarios.stream()
+                    .filter(h -> h.getHorarioId().equals(horarioId))
+                    .findFirst()
+                    .orElseThrow(() -> new NotFoundException("Horario no encontrado"));
+            
+            state.setHorarioId(horarioId);
+            
+            // Crear botones de confirmación
+            InlineKeyboardMarkup keyboard = createConfirmacionKeyboard();
+            
+            StringBuilder response = new StringBuilder("✅ <b>Resumen de la Tutoría</b>\n\n");
+            response.append("👤 <b>Estudiante:</b> ").append(state.getCedula()).append("\n");
+            response.append("📚 <b>Materia:</b> ").append(state.getMateriaNombre()).append("\n");
+            response.append("👨‍🏫 <b>Tutor:</b> ").append(horarioSeleccionado.getTutorNombre()).append("\n");
+            response.append("📆 <b>Día:</b> ").append(horarioSeleccionado.getDia()).append("\n");
+            response.append("🕐 <b>Hora:</b> ").append(horarioSeleccionado.getHoraInicio())
+                    .append(" - ").append(horarioSeleccionado.getHoraFin()).append("\n\n");
+            response.append("¿Confirmas la creación de esta tutoría?");
+            
+            return new BotResponse(response.toString(), keyboard);
+            
+        } catch (Exception e) {
+            ConversationState.clearTutoriaState(chatId);
+            return new BotResponse("❌ Error al obtener el horario: " + e.getMessage());
+        }
+    }
+
+    private BotResponse handleConfirmarTutoria(Long chatId) {
+        TutoriaState state = ConversationState.getTutoriaState(chatId);
+        
+        if (!state.isComplete()) {
+            ConversationState.clearTutoriaState(chatId);
+            return new BotResponse("❌ Error: Información incompleta. Por favor, inicia el proceso nuevamente.");
+        }
+        
+        try {
+            CrearTutoriaDTO crearTutoriaDTO = CrearTutoriaDTO.builder()
+                    .cedula(state.getCedula())
+                    .materiaId(state.getMateriaId())
+                    .horarioId(state.getHorarioId())
+                    .build();
+
+            TutoriaDTO tutoria = tutoriaService.crearTutoria(crearTutoriaDTO);
+            
+            ConversationState.clearTutoriaState(chatId);
+            
+            return new BotResponse("✅ <b>¡Tutoría creada exitosamente!</b>\n\n" +
+                                  "🆔 <b>ID Tutoría:</b> " + tutoria.getId() + "\n" +
+                                  "👤 <b>Estudiante:</b> " + tutoria.getEstudiante().getNombre() + "\n" +
+                                  "👨‍🏫 <b>Tutor:</b> " + tutoria.getTutor().getNombre() + "\n" +
+                                  "📚 <b>Materia:</b> " + tutoria.getMateria().getNombre() + "\n" +
+                                  "📅 <b>Fecha Creación:</b> " + tutoria.getFechaCreacion() + "\n");
+            
+        } catch (Exception e) {
+            ConversationState.clearTutoriaState(chatId);
+            return new BotResponse("❌ Error al crear la tutoría: " + e.getMessage());
+        }
+    }
+
+    private InlineKeyboardMarkup createMateriasKeyboard(List<MateriaDTO> materias) {
+        InlineKeyboardMarkup keyboard = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        
+        for (MateriaDTO materia : materias) {
+            List<InlineKeyboardButton> row = new ArrayList<>();
+            InlineKeyboardButton button = new InlineKeyboardButton();
+            button.setText("📚 " + materia.getNombre());
+            button.setCallbackData("materia_" + materia.getId());
+            row.add(button);
+            rows.add(row);
+        }
+        
+        keyboard.setKeyboard(rows);
+        return keyboard;
+    }
+
+    private InlineKeyboardMarkup createHorariosKeyboard(List<HorarioDisponibleDTO> horarios) {
+        InlineKeyboardMarkup keyboard = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        
+        for (HorarioDisponibleDTO horario : horarios) {
+            List<InlineKeyboardButton> row = new ArrayList<>();
+            InlineKeyboardButton button = new InlineKeyboardButton();
+            button.setText("📅 " + horario.getDia() + " " + horario.getHoraInicio() + "-" + horario.getHoraFin() + 
+                          " (" + horario.getTutorNombre() + ")");
+            button.setCallbackData("horario_" + horario.getHorarioId());
+            row.add(button);
+            rows.add(row);
+        }
+        
+        // Botón cancelar
+        List<InlineKeyboardButton> cancelRow = new ArrayList<>();
+        InlineKeyboardButton cancelButton = new InlineKeyboardButton();
+        cancelButton.setText("❌ Cancelar");
+        cancelButton.setCallbackData("cancelar_tutoria");
+        cancelRow.add(cancelButton);
+        rows.add(cancelRow);
+        
+        keyboard.setKeyboard(rows);
+        return keyboard;
+    }
+
+    private InlineKeyboardMarkup createConfirmacionKeyboard() {
+        InlineKeyboardMarkup keyboard = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        
+        List<InlineKeyboardButton> row = new ArrayList<>();
+        
+        InlineKeyboardButton confirmButton = new InlineKeyboardButton();
+        confirmButton.setText("✅ Confirmar");
+        confirmButton.setCallbackData("confirmar_tutoria");
+        row.add(confirmButton);
+        
+        InlineKeyboardButton cancelButton = new InlineKeyboardButton();
+        cancelButton.setText("❌ Cancelar");
+        cancelButton.setCallbackData("cancelar_tutoria");
+        row.add(cancelButton);
+        
+        rows.add(row);
+        keyboard.setKeyboard(rows);
+        return keyboard;
+    }
+
     private String handleHorariosPorTutorCommand(String messageText) {
-        try{
-            String[] parts = messageText.split(" ");
-            if (parts.length < 2) {
-                return "❌ Por favor, proporciona el ID de la materia.\n" +
-                        "💡 Ejemplo: /horario 1";
+        try {
+            String nombreMateria = extractParameter(messageText);
+            if (nombreMateria.isEmpty()) {
+                return "❌ Por favor, proporciona el nombre de la materia.\n" +
+                        "💡 Ejemplo: /horario Matemáticas\n" +
+                        "💡 Ejemplo: /horario Programación I";
             }
 
-            Long materiaId = Long.parseLong(parts[1]);
-            List<HorarioDisponibleDTO> horarios = horarioService.getHorariosPorTutor(materiaId);
+            List<HorarioDisponibleDTO> horarios = horarioService.getHorariosPorNombreMateria(nombreMateria);
 
             if (horarios.isEmpty()) {
                 return "📅 No se encontraron horarios disponibles para esta materia.";
@@ -217,9 +432,8 @@ public class BotCommandHandler {
 
             return response.toString();
 
-        }catch (NumberFormatException e){
-            return "❌ El ID de la materia debe ser un número.\n" +
-                   "💡 Ejemplo: /horario 1";
+        } catch (NotFoundException e) {
+            return "❌ " + e.getMessage();
         } catch (Exception e) {
             return "❌ Error al buscar los horarios: " + e.getMessage();
         }
@@ -227,14 +441,14 @@ public class BotCommandHandler {
 
     private String handleHorariosPorMateriaCommand(String messageText) {
         try {
-            String[] parts = messageText.split(" ");
-            if (parts.length < 2) {
-                return "❌ Por favor, proporciona el ID de la materia.\n" +
-                       "💡 Ejemplo: /horariosmateria 3";
+            String nombreMateria = extractParameter(messageText);
+            if (nombreMateria.isEmpty()) {
+                return "❌ Por favor, proporciona el nombre de la materia.\n" +
+                       "💡 Ejemplo: /horariosmateria Programación\n" +
+                       "💡 Ejemplo: /horariosmateria Base de Datos";
             }
 
-            Long materiaId = Long.parseLong(parts[1]);
-            List<HorarioCompletoDTO> horarios = horarioService.getHorariosCompletosPorMateria(materiaId);
+            List<HorarioCompletoDTO> horarios = horarioService.getHorariosCompletosPorNombreMateria(nombreMateria);
 
             if (horarios.isEmpty()) {
                 return "📅 No se encontraron horarios para esta materia.";
@@ -257,9 +471,8 @@ public class BotCommandHandler {
 
             return response.toString();
 
-        } catch (NumberFormatException e) {
-            return "❌ El ID de la materia debe ser un número.\n" +
-                   "💡 Ejemplo: /horariosmateria 3";
+        } catch (NotFoundException e) {
+            return "❌ " + e.getMessage();
         } catch (Exception e) {
             return "❌ Error al buscar los horarios: " + e.getMessage();
         }
@@ -267,14 +480,15 @@ public class BotCommandHandler {
 
     private String handleActividadesCommand(String messageText) {
         try {
-            String[] parts = messageText.split(" ");
-            if (parts.length < 2) {
-                return "❌ Por favor, proporciona el ID de la materia.\n" +
-                       "💡 Ejemplo: /actividades 1";
+            // Obtener todo el texto después del comando como nombre de materia
+            String nombreMateria = extractParameter(messageText);
+            if (nombreMateria.isEmpty()) {
+                return "❌ Por favor, proporciona el nombre de la materia.\n" +
+                       "💡 Ejemplo: /actividades Matemáticas\n" +
+                       "💡 Ejemplo: /actividades Programación I";
             }
 
-            Long materiaId = Long.parseLong(parts[1]);
-            List<ActividadDTO> actividades = actividadService.getActividadesPorMateria(materiaId);
+            List<ActividadDTO> actividades = actividadService.getActividadesPorNombreMateria(nombreMateria);
 
             if (actividades.isEmpty()) {
                 return "📝 No se encontraron actividades para esta materia.";
@@ -304,9 +518,6 @@ public class BotCommandHandler {
 
             return response.toString();
 
-        } catch (NumberFormatException e) {
-            return "❌ El ID de la materia debe ser un número.\n" +
-                   "💡 Ejemplo: /actividades 1";
         } catch (NotFoundException e) {
             return "❌ " + e.getMessage();
         } catch (Exception e) {
@@ -373,14 +584,15 @@ public class BotCommandHandler {
 
     private String handleMenuActividadesCommand(String messageText) {
         try {
-            String[] parts = messageText.split(" ");
-            if (parts.length < 2) {
-                return "❌ Por favor, proporciona el ID de la materia.\n" +
-                       "💡 Ejemplo: /menuactividades 1";
+            // Obtener todo el texto después del comando como nombre de materia
+            String nombreMateria = extractParameter(messageText);
+            if (nombreMateria.isEmpty()) {
+                return "❌ Por favor, proporciona el nombre de la materia.\n" +
+                       "💡 Ejemplo: /menuactividades Matemáticas\n" +
+                       "💡 Ejemplo: /menuactividades Base de Datos";
             }
 
-            Long materiaId = Long.parseLong(parts[1]);
-            List<ActividadDTO> actividades = actividadService.getActividadesPorMateria(materiaId);
+            List<ActividadDTO> actividades = actividadService.getActividadesPorNombreMateria(nombreMateria);
 
             if (actividades.isEmpty()) {
                 return "📝 No se encontraron actividades para esta materia.";
@@ -438,13 +650,22 @@ public class BotCommandHandler {
 
             return response.toString();
 
-        } catch (NumberFormatException e) {
-            return "❌ El ID de la materia debe ser un número.\n" +
-                   "💡 Ejemplo: /menuactividades 1";
         } catch (NotFoundException e) {
             return "❌ " + e.getMessage();
         } catch (Exception e) {
             return "❌ Error al buscar las actividades: " + e.getMessage();
         }
+    }
+
+    /**
+     * Extrae el parámetro después del comando.
+     * Por ejemplo, de "/actividades Matemáticas I" extrae "Matemáticas I"
+     */
+    private String extractParameter(String messageText) {
+        int spaceIndex = messageText.indexOf(' ');
+        if (spaceIndex == -1 || spaceIndex >= messageText.length() - 1) {
+            return "";
+        }
+        return messageText.substring(spaceIndex + 1).trim();
     }
 }

@@ -7,6 +7,8 @@ import java.util.List;
 
 public interface IHorarioService {
     List<HorarioDisponibleDTO> getHorariosPorTutor(Long materiaId);
+    List<HorarioDisponibleDTO> getHorariosPorNombreMateria(String nombreMateria);
     
     List<HorarioCompletoDTO> getHorariosCompletosPorMateria(Long materiaId);
+    List<HorarioCompletoDTO> getHorariosCompletosPorNombreMateria(String nombreMateria);
 }

@@ -702,12 +702,12 @@ Bot: 📖 Comandos disponibles:
      /help - Mostrar esta ayuda
      /estudiante [cédula] - Obtener información de un estudiante
      /materias [cédula] - Listar materias de un estudiante
-     /horario [materiaId] - Listar horarios disponibles por materia
-     /horariosmateria [materiaId] - Listar horarios completos por materia
-     /creartutoria [cédula] [materiaId] [horarioId] - Crear una tutoría
-     /actividades [materiaId] - Listar actividades de una materia
+     /horario [nombre materia] - Listar horarios disponibles por materia
+     /horariosmateria [nombre materia] - Listar horarios completos por materia
+     /creartutoria [cédula] [nombre materia] [horarioId] - Crear una tutoría
+     /actividades [nombre materia] - Listar actividades de una materia
      /actividad [actividadId] - Ver actividad específica con recursos
-     /menuactividades [materiaId] - Menú completo de actividades y recursos
+     /menuactividades [nombre materia] - Menú completo de actividades y recursos
 ```
 
 ---
@@ -746,15 +746,15 @@ Bot: 📚 Materias del Estudiante:
 
 ---
 
-#### /horario [materiaId]
+#### /horario [nombre materia]
 Lista los horarios disponibles filtrados por materia.
 
 **Parámetros:**
-- `materiaId` (Long, Requerido): ID de la materia
+- `nombre materia` (String, Requerido): Nombre de la materia (puede ser parcial)
 
 **Ejemplo:**
 ```
-Usuario: /horario 1
+Usuario: /horario Matemáticas
 Bot: 📅 Horarios Disponibles:
      🆔 ID: 1
      👨‍🏫 Tutor: Prof. Roberto Silva
@@ -762,17 +762,19 @@ Bot: 📅 Horarios Disponibles:
      🕐 Hora: 09:00 - 10:30
 ```
 
+**Nota:** La búsqueda es insensible a mayúsculas/minúsculas y permite coincidencias parciales.
+
 ---
 
-#### /horariosmateria [materiaId] o /horarios [materiaId]
+#### /horariosmateria [nombre materia] o /horarios [nombre materia]
 Lista información completa de horarios por materia (incluyendo tutor y materia).
 
 **Parámetros:**
-- `materiaId` (Long, Requerido): ID de la materia
+- `nombre materia` (String, Requerido): Nombre de la materia (puede ser parcial)
 
 **Ejemplo:**
 ```
-Usuario: /horariosmateria 3
+Usuario: /horariosmateria Programación
 Bot: 📅 Horarios Completos por Materia:
      📚 Materia: Programación I
      ━━━━━━━━━━━━━━━━━━━━
@@ -784,42 +786,85 @@ Bot: 📅 Horarios Completos por Materia:
 
 ---
 
-#### /creartutoria [cédula] [materiaId] [horarioId]
-Crea una nueva tutoría.
+#### /creartutoria
+Inicia un flujo interactivo para crear una nueva tutoría usando botones.
 
-**Parámetros:**
-- `cédula` (String, Requerido): Cédula del estudiante
-- `materiaId` (Long, Requerido): ID de la materia
-- `horarioId` (Long, Requerido): ID del horario
+**Flujo del proceso:**
 
-**Ejemplo:**
-```
-Usuario: /creartutoria 1234567890 1 1
-Bot: ✅ Tutoría creada exitosamente!
-     🆔 ID Tutoría: 1
-     👤 Estudiante: Juan Pérez
-     👨‍🏫 Tutor: Prof. Roberto Silva
-     📚 Materia: Matemáticas I
-     📅 Fecha Creación: 2024-01-15
-```
+1. **Paso 1 - Ingresar cédula:**
+   ```
+   Usuario: /creartutoria
+   Bot: 📝 Crear Nueva Tutoría
+        👤 Por favor, ingresa tu cédula:
+        💡 Ejemplo: 1234567890
+        ❌ Escribe /cancelar para cancelar el proceso.
+   ```
+
+2. **Paso 2 - Seleccionar materia (botones):**
+   ```
+   Usuario: 1234567890
+   Bot: 👤 Estudiante: Juan Pérez
+        📚 Selecciona una materia:
+        [📚 Matemáticas I]  ← Botón
+        [📚 Programación I]  ← Botón
+        [📚 Base de Datos]  ← Botón
+   ```
+
+3. **Paso 3 - Seleccionar horario (botones):**
+   ```
+   Usuario: [Clic en "📚 Matemáticas I"]
+   Bot: 📚 Materia seleccionada: Matemáticas I
+        📅 Selecciona un horario disponible:
+        [📅 Lunes 09:00-10:30 (Prof. Roberto Silva)]  ← Botón
+        [📅 Miércoles 14:00-15:30 (Prof. Roberto Silva)]  ← Botón
+        [❌ Cancelar]  ← Botón
+   ```
+
+4. **Paso 4 - Confirmar creación:**
+   ```
+   Usuario: [Clic en un horario]
+   Bot: ✅ Resumen de la Tutoría
+        👤 Estudiante: 1234567890
+        📚 Materia: Matemáticas I
+        👨‍🏫 Tutor: Prof. Roberto Silva
+        📆 Día: Lunes
+        🕐 Hora: 09:00 - 10:30
+        ¿Confirmas la creación de esta tutoría?
+        [✅ Confirmar]  [❌ Cancelar]  ← Botones
+   ```
+
+5. **Paso 5 - Confirmación final:**
+   ```
+   Usuario: [Clic en "✅ Confirmar"]
+   Bot: ✅ ¡Tutoría creada exitosamente!
+        🆔 ID Tutoría: 1
+        👤 Estudiante: Juan Pérez
+        👨‍🏫 Tutor: Prof. Roberto Silva
+        📚 Materia: Matemáticas I
+        📅 Fecha Creación: 2024-01-15
+   ```
+
+**Comandos adicionales:**
+- `/cancelar` o `/cancel` - Cancela el proceso de creación de tutoría en cualquier momento
 
 **Errores Posibles:**
 - ❌ Estudiante no encontrado
-- ❌ Horario no disponible
+- ❌ No se encontraron materias para este estudiante
+- ❌ No hay horarios disponibles para la materia seleccionada
+- ❌ Horario no disponible (si fue ocupado mientras seleccionabas)
 - ❌ El tutor no imparte la materia solicitada
-- ❌ Los IDs deben ser números
 
 ---
 
-#### /actividades [materiaId]
+#### /actividades [nombre materia]
 Lista todas las actividades asociadas a una materia específica.
 
 **Parámetros:**
-- `materiaId` (Long, Requerido): ID de la materia
+- `nombre materia` (String, Requerido): Nombre de la materia (puede ser parcial)
 
 **Ejemplo:**
 ```
-Usuario: /actividades 1
+Usuario: /actividades Matemáticas
 Bot: 📝 Actividades de la Materia:
 
      📚 Materia: Matemáticas I
@@ -840,9 +885,10 @@ Bot: 📝 Actividades de la Materia:
      💡 Ejemplo: /actividad 1
 ```
 
+**Nota:** La búsqueda es insensible a mayúsculas/minúsculas y permite coincidencias parciales.
+
 **Errores Posibles:**
 - ❌ Materia no encontrada
-- ❌ El ID debe ser un número
 - ❌ No se encontraron actividades para esta materia
 
 ---
@@ -884,15 +930,15 @@ Bot: 📝 Detalles de la Actividad
 
 ---
 
-#### /menuactividades [materiaId]
+#### /menuactividades [nombre materia]
 Muestra un menú completo y formateado con todas las actividades de una materia y todos sus recursos asociados.
 
 **Parámetros:**
-- `materiaId` (Long, Requerido): ID de la materia
+- `nombre materia` (String, Requerido): Nombre de la materia (puede ser parcial)
 
 **Ejemplo:**
 ```
-Usuario: /menuactividades 1
+Usuario: /menuactividades Matemáticas
 Bot: 📚 MATERIA: MATEMÁTICAS I
      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -922,9 +968,10 @@ Bot: 📚 MATERIA: MATEMÁTICAS I
         🔗 https://drive.google.com/file/d/5k4j3h2g1f0e9d8c7b6a
 ```
 
+**Nota:** La búsqueda es insensible a mayúsculas/minúsculas y permite coincidencias parciales.
+
 **Errores Posibles:**
 - ❌ Materia no encontrada
-- ❌ El ID debe ser un número
 - ❌ No se encontraron actividades para esta materia
 
 ---
